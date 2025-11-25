@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SATELLITE_UPLINK_ESTABLISHED</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Import Three.js for Real 3D Globe -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Lalezar&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #00ff41; /* Hacker Green */
+            --secondary: #008F11;
+            --alert: #ff003c;
+            --bg: #0d0d0d;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--primary);
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            margin: 0;
+            cursor: none;
+            direction: ltr; 
+        }
+
+        /* CRT EFFECT & SCANLINES */
+        .crt::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 50;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        .scan-bar {
+            width: 100%; height: 5px;
+            background: rgba(0, 255, 65, 0.3);
+            position: absolute; z-index: 51;
+            animation: scan 3s linear infinite;
+            opacity: 0.3;
+            pointer-events: none;
+        }
+        @keyframes scan { 0% { top: -10%; } 100% { top: 110%; } }
+
+        /* UI LAYOUT */
+        #ui-layer {
+            position: relative; z-index: 10;
+            height: 100vh; width: 100vw;
+            display: flex;
+            flex-direction: column;
+            padding: 5px; box-sizing: border-box;
+            display: none;
+        }
+
+        .header-bar {
+            height: 50px;
+            border-bottom: 2px solid var(--primary);
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 10px;
+            background: rgba(0, 20, 0, 0.8);
+            backdrop-filter: blur(5px);
+            flex-shrink: 0;
+        }
+
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow: hidden;
+            padding-top: 10px;
+        }
+
+        @media (min-width: 768px) {
+            .main-content { display: grid; grid-template-columns: 1fr 400px; }
+        }
+
+        /* TERMINAL */
+        .terminal-box {
+            border: 1px solid var(--secondary);
+            background: rgba(0, 10, 0, 0.5);
+            padding: 10px;
+            overflow-y: hidden;
+            display: flex; flex-direction: column; justify-content: flex-end;
+            font-size: 12px;
+            text-shadow: 0 0 5px var(--primary);
+            text-align: left;
+            flex: 1;
+            min-height: 150px;
+        }
+
+        /* GLOBE AREA */
+        .sidebar { 
+            display: flex; flex-direction: column; gap: 10px; 
+            height: 45vh; /* Taller for mobile globe */
+        }
+        @media (min-width: 768px) { .sidebar { height: auto; } }
+
+        .globe-container {
+            flex: 1;
+            border: 2px solid var(--primary);
+            position: relative;
+            background: #000;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px var(--primary);
+        }
+        
+        /* The Canvas for Three.js */
+        #three-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .stats-box {
+            height: 100px;
+            border: 1px solid var(--secondary);
+            padding: 5px;
+            font-size: 10px;
+            display: flex; flex-direction: column; justify-content: space-around;
+        }
+
+        .persian-hacked {
+            font-family: 'Lalezar', cursive;
+            font-size: 1.4rem;
+            color: var(--alert);
+            direction: rtl;
+            text-align: right;
+            border-right: 4px solid var(--alert);
+            padding-right: 10px;
+            margin: 5px 0;
+            animation: flashRed 0.5s infinite alternate;
+        }
+        @keyframes flashRed { 0% { text-shadow: 0 0 5px red; opacity: 1; } 100% { text-shadow: 0 0 20px red; opacity: 0.7; } }
+
+        .gallery-strip {
+            height: 80px;
+            display: flex; justify-content: center; align-items: center;
+            pointer-events: none; z-index: 40;
+            flex-shrink: 0;
+            margin-top: 5px;
+        }
+        .thumb {
+            width: 50px; height: 50px; border: 1px solid var(--primary);
+            background-size: cover; margin: 0 3px;
+            position: relative;
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        /* START SCREEN */
+        #init-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 999;
+            display: flex; justify-content: center; align-items: center; flex-direction: column;
+            cursor: pointer;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .start-text {
+            color: var(--alert);
+            font-family: 'Lalezar', cursive;
+            font-size: 2rem;
+            text-shadow: 0 0 20px red;
+            animation: pulseText 1.5s infinite ease-in-out;
+            padding: 15px;
+            border: 2px dashed var(--alert);
+            background: rgba(20, 0, 0, 0.8);
+            border-radius: 10px;
+            line-height: 1.5;
+            width: 90%;
+            max-width: 400px;
+        }
+        @keyframes pulseText {
+            0% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 1; text-shadow: 0 0 30px red; }
+            100% { transform: scale(1); opacity: 0.8; }
+        }
+        
+        /* End Screen Style */
+        .end-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: black;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 9999;
+            text-align: center;
+            padding: 20px;
+            animation: fadeIn 1s ease-in;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    </style>
+</head>
+<body class="crt">
+
+    <div class="scan-bar"></div>
+
+    <div id="init-screen">
+        <div class="start-text">
+            کلیک کن تا کامیابی دنیا رو تجربه کنی
+        </div>
+        <p style="margin-top:20px; color:#555; font-family:'Share Tech Mono';">[ TAP TO INITIATE ]</p>
+    </div>
+
+    <div id="ui-layer">
+        <div class="header-bar">
+            <div>
+                <span class="text-xs text-gray-500">TARGET:</span>
+                <span id="target-id" class="text-white font-bold text-xs">UNKNOWN</span>
+            </div>
+            <div class="text-red-500 font-bold animate-pulse text-xs">CONNECTED</div>
+        </div>
+
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="globe-container" id="globe-container">
+                    <div style="position:absolute; top:5px; left:5px; z-index:10; font-size:10px; color:var(--alert);" id="loc-status">WAITING FOR SATELLITE...</div>
+                    <!-- Three.js Canvas will be injected here -->
+                </div>
+
+                <div class="stats-box">
+                    <div class="flex justify-between items-center mb-1">
+                        <span>CPU:</span> 
+                        <div class="w-24 bg-gray-900 h-2"><div class="h-full bg-green-500" style="width:87%"></div></div>
+                    </div>
+                    <div class="flex justify-between items-center mb-1">
+                        <span>RAM:</span> 
+                        <div class="w-24 bg-gray-900 h-2"><div class="h-full bg-green-500" style="width:64%"></div></div>
+                    </div>
+                    <div class="text-center text-red-500 font-bold text-xs mt-1">BATTERY: <span id="batt-level">--</span></div>
+                </div>
+            </div>
+
+            <div class="terminal-box" id="terminal">
+                <div class="text-gray-500 text-xs mb-2">root@kali:~/exploits/payload_v9.sh</div>
+            </div>
+        </div>
+
+        <div class="gallery-strip" id="gallery-strip"></div>
+    </div>
+
+    <script>
+        // --- 1. AUDIO ENGINE ---
+        const AudioSys = {
+            ctx: null, masterGain: null, sirenOsc: null,
+            init: function() {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.5;
+                this.masterGain.connect(this.ctx.destination);
+                this.startDeepDrone();
+            },
+            startDeepDrone: function() {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth'; osc.frequency.value = 50;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass'; filter.frequency.value = 100;
+                gain.gain.value = 0.6;
+                osc.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+                osc.start();
+            },
+            startSiren: function() {
+                if(this.sirenOsc) return; 
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth'; osc.frequency.value = 600; 
+                const lfo = this.ctx.createOscillator();
+                lfo.type = 'triangle'; lfo.frequency.value = 2; 
+                const lfoGain = this.ctx.createGain();
+                lfoGain.gain.value = 300; 
+                lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+                gain.gain.setValueAtTime(0, t);
+                gain.gain.linearRampToValueAtTime(0.3, t + 2); 
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); lfo.start(t);
+                this.sirenOsc = osc;
+            },
+            playDataChirp: function() {
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square'; osc.frequency.value = 1000 + Math.random() * 1000;
+                gain.gain.setValueAtTime(0.05, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+                osc.connect(gain); gain.connect(this.masterGain);
+                osc.start(t); osc.stop(t + 0.05);
+            }
+        };
+
+        // --- 2. REAL 3D EARTH (THREE.JS) ---
+        let scene, camera, renderer, earthMesh, cloudsMesh, targetMarker;
+        let isZooming = false;
+
+        function initThreeJS() {
+            const container = document.getElementById('globe-container');
+            
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(45, container.offsetWidth / container.offsetHeight, 0.1, 1000);
+            camera.position.z = 2.5;
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.offsetWidth, container.offsetHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x333333);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set(5, 3, 5);
+            scene.add(directionalLight);
+
+            // Earth Geometry
+            const geometry = new THREE.SphereGeometry(0.8, 32, 32);
+            
+            // Texture (Using a reliable high-res earth texture)
+            const textureLoader = new THREE.TextureLoader();
+            // Using a darker "Hacker" style texture if possible, or standard earth
+            const earthTexture = textureLoader.load('https://upload.wikimedia.org/wikipedia/commons/2/22/Earth_Western_Hemisphere_transparent_background.png', function(tex){
+                // Fallback or callback if needed
+            }, undefined, function(err) {
+                 // If texture fails (offline), make a wireframe green earth
+                 earthMesh.material = new THREE.MeshBasicMaterial({ color: 0x00ff41, wireframe: true });
+            });
+
+            // Material
+            const material = new THREE.MeshPhongMaterial({
+                map: earthTexture,
+                bumpScale: 0.05,
+                specular: new THREE.Color('grey'),
+                color: 0xaaaaaa // Dim the white texture slightly
+            });
+
+            earthMesh = new THREE.Mesh(geometry, material);
+            scene.add(earthMesh);
+
+            // Atmosphere Glow
+            const atmosGeo = new THREE.SphereGeometry(0.82, 32, 32);
+            const atmosMat = new THREE.MeshBasicMaterial({
+                color: 0x00ff41,
+                transparent: true,
+                opacity: 0.1,
+                side: THREE.BackSide
+            });
+            const atmosphere = new THREE.Mesh(atmosGeo, atmosMat);
+            scene.add(atmosphere);
+
+            // Target Marker (Red Sphere for Iran/Afghanistan)
+            // Coordinates: ~32N, 53E
+            const markerGeo = new THREE.SphereGeometry(0.03, 16, 16);
+            const markerMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            targetMarker = new THREE.Mesh(markerGeo, markerMat);
+            
+            // Convert Lat/Lon to Vector3
+            const lat = 32 * (Math.PI / 180);
+            const lon = -53 * (Math.PI / 180); // Negative for East in Three.js coord system usually
+            const radius = 0.8;
+            
+            // Positioning marker on sphere surface
+            targetMarker.position.x = radius * Math.cos(lat) * Math.cos(lon);
+            targetMarker.position.y = radius * Math.sin(lat);
+            targetMarker.position.z = radius * Math.cos(lat) * Math.sin(lon);
+            
+            earthMesh.add(targetMarker); // Attach to earth so it rotates with it
+            targetMarker.visible = false; // Hide until scan
+
+            // Initial Rotation (Random)
+            earthMesh.rotation.y = Math.PI; 
+
+            animate();
+            
+            // Handle Resize
+            window.addEventListener('resize', () => {
+                const width = container.offsetWidth;
+                const height = container.offsetHeight;
+                renderer.setSize(width, height);
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (!isZooming) {
+                // Idle Rotation
+                earthMesh.rotation.y += 0.005;
+            } else {
+                // Target Rotation logic:
+                // We want the marker to face the camera (Positive Z)
+                // Marker is at Lat 32, Lon 53.
+                // We need to rotate Earth so that (32, 53) aligns with Camera.
+                
+                // Simplified visual rotation for effect:
+                // Iran is roughly at ~55 degrees East.
+                // We rotate earthMesh.rotation.y to roughly -1 radian to face it.
+                // We'll lerp towards it.
+                
+                const targetRotY = 4.5; // Calculated visual angle for Iran to face camera
+                const targetRotX = 0.5; // Tilt down slightly
+
+                earthMesh.rotation.y += (targetRotY - earthMesh.rotation.y) * 0.05;
+                earthMesh.rotation.x += (targetRotX - earthMesh.rotation.x) * 0.05;
+                
+                // Zoom Camera
+                if (camera.position.z > 1.2) {
+                    camera.position.z -= 0.01;
+                }
+                
+                // Pulse the marker
+                const scale = 1 + Math.sin(Date.now() * 0.01) * 0.5;
+                targetMarker.scale.set(scale, scale, scale);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- 3. LOGIC ---
+        const terminal = document.getElementById('terminal');
+        const gallery = document.getElementById('gallery-strip');
+
+        function addLog(html, type='normal') {
+            const div = document.createElement('div');
+            div.style.marginBottom = '2px';
+            div.innerHTML = `<span style="color:#555;">[${new Date().toLocaleTimeString('en-US',{hour12:false})}]</span> ${html}`;
+            if(type === 'danger') {
+                div.style.color = '#ff003c';
+                div.style.textShadow = '0 0 5px red';
+            } else {
+                div.style.color = '#00ff41';
+                AudioSys.playDataChirp();
+            }
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        function createGlitchImage() {
+            const c = document.createElement('canvas'); c.width = 60; c.height = 60;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = `rgb(${Math.random()*255}, ${Math.random()*255}, ${Math.random()*255})`;
+            ctx.fillRect(0,0,60,60);
+            for(let i=0; i<50; i++) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.random()*60, Math.random()*60, 2, 2); }
+            return c.toDataURL();
+        }
+
+        function spawnImage() {
+            const img = document.createElement('div');
+            img.className = 'thumb';
+            img.style.backgroundImage = `url(${createGlitchImage()})`;
+            img.style.animation = `fly 1s ease-in forwards`;
+            img.animate([
+                { transform: 'translateY(50px) scale(0.5)', opacity: 0 },
+                { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.2 },
+                { transform: 'translateY(-100px) scale(0)', opacity: 0 }
+            ], { duration: 800, easing: 'ease-in' });
+            gallery.appendChild(img);
+            setTimeout(() => img.remove(), 800);
+            AudioSys.playDataChirp();
+        }
+
+        // --- MASTER SEQUENCE ---
+        async function startSequence() {
+            document.getElementById('init-screen').style.display = 'none';
+            document.getElementById('ui-layer').style.display = 'flex'; 
+            
+            // Init Systems
+            AudioSys.init();
+            initThreeJS();
+
+            // Hardware Info
+            try {
+                const batt = await navigator.getBattery();
+                document.getElementById('batt-level').innerText = Math.floor(batt.level*100) + '%';
+            } catch(e) { document.getElementById('batt-level').innerText = '94%'; }
+            document.getElementById('target-id').innerText = `${navigator.platform.toUpperCase()}_${Math.floor(Math.random()*9999)}`;
+
+            await new Promise(r => setTimeout(r, 500));
+            addLog("INITIALIZING KERNEL EXPLOIT...", "normal");
+            await new Promise(r => setTimeout(r, 800));
+            addLog("ACCESS GRANTED. ROOT PRIVILEGES: TRUE", "danger");
+
+            // Apps Hacking
+            const apps = ["واتساپ (WhatsApp)", "تلگرام (Telegram)", "گالری (Gallery)", "مخاطبین (Contacts)"];
+            for(let app of apps) {
+                await new Promise(r => setTimeout(r, 1000));
+                const pDiv = document.createElement('div');
+                pDiv.className = 'persian-hacked';
+                pDiv.innerHTML = `⚠️ نفوذ به ${app} موفقیت‌آمیز بود`;
+                terminal.appendChild(pDiv);
+                terminal.scrollTop = terminal.scrollHeight;
+                for(let i=0; i<5; i++) { spawnImage(); await new Promise(r => setTimeout(r, 50)); }
+            }
+
+            // GPS Scanning Phase
+            await new Promise(r => setTimeout(r, 1000));
+            addLog("TRIANGULATING SATELLITE SIGNAL...", "danger");
+            document.getElementById('loc-status').innerText = "SCANNING SECTOR: MIDDLE EAST";
+            document.getElementById('loc-status').className = "text-red-500 animate-pulse font-bold";
+            
+            // Start Siren & 3D Zoom
+            AudioSys.startSiren();
+            isZooming = true; // Triggers Earth Rotation and Zoom
+            setTimeout(() => { targetMarker.visible = true; }, 2000); // Show Red dot after rotation starts
+
+            await new Promise(r => setTimeout(r, 4000));
+            
+            // Found Message
+            const locDiv = document.createElement('div');
+            locDiv.className = 'persian-hacked';
+            locDiv.style.borderRight = "4px solid red";
+            locDiv.innerHTML = `📍 مختصات جغرافیایی هدف شناسایی شد`;
+            terminal.appendChild(locDiv);
+            terminal.scrollTop = terminal.scrollHeight;
+
+            // Final Screen (Updated per request)
+            setTimeout(() => {
+                const body = document.body;
+                body.innerHTML = '';
+                
+                const endDiv = document.createElement('div');
+                endDiv.className = 'end-container';
+                endDiv.innerHTML = `
+                    <h1 style="color:#00ff41; font-family:'Lalezar'; font-size:3rem; margin-bottom: 20px;">هک با موفقیت انجام شد</h1>
+                    <div style="font-size:6rem; margin:20px 0; color:white; animation: pulseSkull 1s infinite;">☠️</div>
+                    <p style="color:#ff003c; font-family:'Lalezar'; font-size:1.8rem; border:3px dashed #ff003c; padding:20px; border-radius:15px; background:rgba(20,0,0,0.8);">
+                        تا تو باشی دیگه روی هر لینکی کلیک نکنی ‼️
+                    </p>
+                    <style>
+                        @keyframes pulseSkull { 0%{transform:scale(1);} 50%{transform:scale(1.1);} 100%{transform:scale(1);} }
+                    </style>
+                `;
+                body.appendChild(endDiv);
+                
+                // Stop sounds or keep siren? Let's keep siren for effect but lower volume
+                AudioSys.masterGain.gain.exponentialRampToValueAtTime(0.1, AudioSys.ctx.currentTime + 2);
+
+            }, 8000);
+        }
+
+        document.getElementById('init-screen').addEventListener('click', startSequence);
+
+    </script>
+</body>
+</html>
+
