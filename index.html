@@ -3,17 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SATELLITE_UPLINK_ESTABLISHED</title>
+    <title>SYSTEM_CRITICAL_FAILURE</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Import Three.js for Real 3D Globe -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Lalezar&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Lalezar&family=Black+Ops+One&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary: #00ff41; /* Hacker Green */
-            --secondary: #008F11;
+            --primary: #0f0;
+            --dim-primary: #003b00;
             --alert: #ff003c;
-            --bg: #0d0d0d;
+            --bg: #000;
         }
 
         body {
@@ -22,537 +21,464 @@
             font-family: 'Share Tech Mono', monospace;
             overflow: hidden;
             margin: 0;
-            cursor: none;
-            direction: ltr; 
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: none; /* مخفی کردن نشانگر موس */
         }
 
-        /* CRT EFFECT & SCANLINES */
-        .crt::before {
-            content: " ";
-            display: block;
-            position: absolute;
-            top: 0; left: 0; bottom: 0; right: 0;
-            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
-            z-index: 50;
-            background-size: 100% 2px, 3px 100%;
+        /* MATRIX BACKGROUND */
+        #matrix-canvas {
+            position: fixed; top: 0; left: 0; z-index: 1;
+            opacity: 0.15;
             pointer-events: none;
         }
-
-        .scan-bar {
-            width: 100%; height: 5px;
-            background: rgba(0, 255, 65, 0.3);
-            position: absolute; z-index: 51;
-            animation: scan 3s linear infinite;
-            opacity: 0.3;
-            pointer-events: none;
-        }
-        @keyframes scan { 0% { top: -10%; } 100% { top: 110%; } }
 
         /* UI LAYOUT */
         #ui-layer {
             position: relative; z-index: 10;
-            height: 100vh; width: 100vw;
-            display: flex;
-            flex-direction: column;
-            padding: 5px; box-sizing: border-box;
+            height: 100vh; display: flex; flex-direction: column;
+            padding: 10px; box-sizing: border-box;
             display: none;
         }
 
-        .header-bar {
-            height: 50px;
-            border-bottom: 2px solid var(--primary);
+        .hud-panel {
+            border: 1px solid var(--primary);
+            background: rgba(0, 20, 0, 0.7);
+            backdrop-filter: blur(4px);
+            position: relative;
+        }
+        
+        .hud-corner {
+            position: absolute; width: 10px; height: 10px;
+            border-color: var(--primary); border-style: solid;
+        }
+        .tl { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+        .tr { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
+        .bl { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
+        .br { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+        /* HEADER */
+        .top-bar {
             display: flex; justify-content: space-between; align-items: center;
-            padding: 0 10px;
-            background: rgba(0, 20, 0, 0.8);
-            backdrop-filter: blur(5px);
-            flex-shrink: 0;
+            margin-bottom: 10px; padding: 5px;
+            border-bottom: 2px solid var(--dim-primary);
         }
 
-        .main-content {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            overflow: hidden;
-            padding-top: 10px;
+        /* GRID */
+        .grid-layout {
+            display: grid; grid-template-rows: 1.5fr 1fr 1fr; gap: 10px;
+            flex: 1; overflow: hidden;
         }
-
         @media (min-width: 768px) {
-            .main-content { display: grid; grid-template-columns: 1fr 400px; }
+            .grid-layout { grid-template-columns: 1fr 1fr; grid-template-rows: 2fr 1fr; }
+        }
+
+        /* MODULES */
+        .globe-box { position: relative; overflow: hidden; }
+        .cam-box {
+            position: relative; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            background: #050505;
+        }
+        .static-noise {
+            position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+            background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1IiBoZWlnaHQ9IjUiPgo8cmVjdCB3aWR0aD0iNSIgaGVpZ2h0PSI1IiBmaWxsPSIjMTExIi8+CjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiMzMzMiLz4KPC9zdmc+');
+            animation: noise 0.5s steps(5) infinite;
+            opacity: 0.5;
+        }
+        @keyframes noise { 0% {transform: translate(0,0)} 100% {transform: translate(10%,10%)} }
+        
+        .face-frame {
+            width: 150px; height: 150px; border: 2px dashed var(--alert);
+            position: relative; z-index: 5; opacity: 0;
+            display: flex; justify-content: center; align-items: flex-end;
+            padding-bottom: 5px;
         }
 
         /* TERMINAL */
-        .terminal-box {
-            border: 1px solid var(--secondary);
-            background: rgba(0, 10, 0, 0.5);
-            padding: 10px;
-            overflow-y: hidden;
-            display: flex; flex-direction: column; justify-content: flex-end;
-            font-size: 12px;
-            text-shadow: 0 0 5px var(--primary);
-            text-align: left;
-            flex: 1;
-            min-height: 150px;
+        .terminal-container {
+            font-size: 12px; padding: 10px;
+            overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+            grid-column: span 1;
         }
-
-        /* GLOBE AREA */
-        .sidebar { 
-            display: flex; flex-direction: column; gap: 10px; 
-            height: 45vh; /* Taller for mobile globe */
-        }
-        @media (min-width: 768px) { .sidebar { height: auto; } }
-
-        .globe-container {
-            flex: 1;
-            border: 2px solid var(--primary);
-            position: relative;
-            background: #000;
-            overflow: hidden;
-            box-shadow: inset 0 0 20px var(--primary);
-        }
+        @media (min-width: 768px) { .terminal-container { grid-column: span 2; } }
         
-        /* The Canvas for Three.js */
-        #three-canvas {
-            width: 100%;
-            height: 100%;
-            display: block;
-        }
-
-        .stats-box {
-            height: 100px;
-            border: 1px solid var(--secondary);
-            padding: 5px;
-            font-size: 10px;
-            display: flex; flex-direction: column; justify-content: space-around;
-        }
-
-        .persian-hacked {
-            font-family: 'Lalezar', cursive;
-            font-size: 1.4rem;
-            color: var(--alert);
-            direction: rtl;
-            text-align: right;
-            border-right: 4px solid var(--alert);
-            padding-right: 10px;
-            margin: 5px 0;
-            animation: flashRed 0.5s infinite alternate;
-        }
-        @keyframes flashRed { 0% { text-shadow: 0 0 5px red; opacity: 1; } 100% { text-shadow: 0 0 20px red; opacity: 0.7; } }
-
-        .gallery-strip {
-            height: 80px;
-            display: flex; justify-content: center; align-items: center;
-            pointer-events: none; z-index: 40;
-            flex-shrink: 0;
-            margin-top: 5px;
-        }
-        .thumb {
-            width: 50px; height: 50px; border: 1px solid var(--primary);
-            background-size: cover; margin: 0 3px;
-            position: relative;
-            box-shadow: 0 0 10px var(--primary);
-        }
+        .log-entry { margin-bottom: 3px; border-left: 2px solid var(--primary); padding-left: 5px; opacity: 0.9; direction: ltr; text-align: left; }
+        .log-danger { color: var(--alert); border-color: var(--alert); text-shadow: 0 0 5px red; font-weight: bold; }
+        .log-persian { font-family: 'Lalezar'; font-size: 1.2rem; direction: rtl; text-align: right; border-right: 3px solid red; border-left: none; padding-right: 5px; color: var(--alert); }
 
         /* START SCREEN */
-        #init-screen {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: #000; z-index: 999;
-            display: flex; justify-content: center; align-items: center; flex-direction: column;
-            cursor: pointer;
-            text-align: center;
-            padding: 20px;
-        }
-        
-        .start-text {
-            color: var(--alert);
-            font-family: 'Lalezar', cursive;
-            font-size: 2rem;
-            text-shadow: 0 0 20px red;
-            animation: pulseText 1.5s infinite ease-in-out;
-            padding: 15px;
-            border: 2px dashed var(--alert);
-            background: rgba(20, 0, 0, 0.8);
-            border-radius: 10px;
-            line-height: 1.5;
-            width: 90%;
-            max-width: 400px;
-        }
-        @keyframes pulseText {
-            0% { transform: scale(1); opacity: 0.8; }
-            50% { transform: scale(1.05); opacity: 1; text-shadow: 0 0 30px red; }
-            100% { transform: scale(1); opacity: 0.8; }
-        }
-        
-        /* End Screen Style */
-        .end-container {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: black;
+        #start-screen {
+            position: fixed; inset: 0; z-index: 999;
+            background: #000;
             display: flex; flex-direction: column; justify-content: center; align-items: center;
-            z-index: 9999;
-            text-align: center;
-            padding: 20px;
-            animation: fadeIn 1s ease-in;
+            cursor: pointer;
         }
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .lock-icon { font-size: 4rem; margin-bottom: 20px; animation: bounce 2s infinite; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+        /* BRUTE FORCE */
+        .brute-force-overlay {
+            position: absolute; bottom: 5px; right: 5px;
+            background: #000; border: 1px solid var(--primary);
+            padding: 5px; font-size: 10px; color: var(--primary);
+            display: none;
+            direction: ltr;
+        }
+
+        /* POPUP MESSAGE */
+        .persian-popup {
+            font-family: 'Lalezar', cursive;
+            font-size: 1.8rem;
+            color: #fff;
+            background: #d00;
+            border: 2px solid #fff;
+            padding: 15px 30px;
+            position: absolute; top: 40%; left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            z-index: 200;
+            text-align: center;
+            white-space: nowrap;
+            box-shadow: 0 0 50px red;
+            border-radius: 10px;
+        }
+
+        /* --- NEW COOLER PURGE SCREEN STYLES --- */
+        .purge-screen-v2 {
+            height: 100vh; width: 100%;
+            background: #000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            overflow: hidden; position: relative;
+        }
+        .persian-main-title {
+            font-family: 'Lalezar', cursive;
+            font-size: 3.5rem; color: red;
+            text-shadow: 0 0 20px red, 5px 5px 0px black;
+            z-index: 10; margin-bottom: 10px;
+            animation: shiver 0.1s infinite;
+            text-align: center;
+        }
+        .persian-sub-title {
+            font-family: 'Lalezar', cursive;
+            font-size: 2rem; color: #ff5555;
+            z-index: 10; margin-bottom: 40px;
+             text-align: center;
+        }
+        .chaos-bg {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-wrap: wrap; justify-content: center; align-content: center;
+            opacity: 0.5; z-index: 1;
+            font-family: 'Share Tech Mono'; color: #500;
+            font-size: 1.2rem; line-height: 1.2;
+            text-align: center;
+            filter: blur(0.5px);
+            overflow: hidden;
+        }
+        @keyframes shiver { 0% { transform: translate(1px, 1px); } 25% { transform: translate(-1px, 0px); } 50% { transform: translate(0px, -1px); } 75% { transform: translate(-1px, 1px); } 100% { transform: translate(1px, -1px); } }
 
     </style>
 </head>
-<body class="crt">
+<body class="crt" oncontextmenu="return false;"> 
+    
+    <canvas id="matrix-canvas"></canvas>
 
-    <div class="scan-bar"></div>
-
-    <div id="init-screen">
-        <div class="start-text">
-            کلیک کن تا کامیابی دنیا رو تجربه کنی
-        </div>
-        <p style="margin-top:20px; color:#555; font-family:'Share Tech Mono';">[ TAP TO INITIATE ]</p>
+    <div id="start-screen">
+        <div class="lock-icon">🎁</div>
+        <h1 style="font-family: 'Lalezar'; font-size: 2rem; color: white;">جایزه اینترنت رایگان</h1>
+        <p class="text-xs text-gray-500 mt-4 animate-pulse">[ برای فعال‌سازی کلیک کنید ]</p>
     </div>
 
     <div id="ui-layer">
-        <div class="header-bar">
-            <div>
-                <span class="text-xs text-gray-500">TARGET:</span>
-                <span id="target-id" class="text-white font-bold text-xs">UNKNOWN</span>
+        
+        <div class="top-bar bg-black/50">
+            <div class="text-xs font-mono" dir="ltr">
+                TARGET_IP: <span id="ip-display" class="text-red-500 animate-pulse">SEARCHING...</span>
             </div>
-            <div class="text-red-500 font-bold animate-pulse text-xs">CONNECTED</div>
-        </div>
-
-        <div class="main-content">
-            <div class="sidebar">
-                <div class="globe-container" id="globe-container">
-                    <div style="position:absolute; top:5px; left:5px; z-index:10; font-size:10px; color:var(--alert);" id="loc-status">WAITING FOR SATELLITE...</div>
-                    <!-- Three.js Canvas will be injected here -->
-                </div>
-
-                <div class="stats-box">
-                    <div class="flex justify-between items-center mb-1">
-                        <span>CPU:</span> 
-                        <div class="w-24 bg-gray-900 h-2"><div class="h-full bg-green-500" style="width:87%"></div></div>
-                    </div>
-                    <div class="flex justify-between items-center mb-1">
-                        <span>RAM:</span> 
-                        <div class="w-24 bg-gray-900 h-2"><div class="h-full bg-green-500" style="width:64%"></div></div>
-                    </div>
-                    <div class="text-center text-red-500 font-bold text-xs mt-1">BATTERY: <span id="batt-level">--</span></div>
-                </div>
+            <div class="text-xl font-bold font-['Black_Ops_One'] tracking-widest text-green-500">
+                CYBER_STORM
             </div>
-
-            <div class="terminal-box" id="terminal">
-                <div class="text-gray-500 text-xs mb-2">root@kali:~/exploits/payload_v9.sh</div>
+            <div class="text-xs text-right font-mono" dir="ltr">
+                CPU: <span id="cpu-load">0%</span>
             </div>
         </div>
 
-        <div class="gallery-strip" id="gallery-strip"></div>
+        <div class="grid-layout">
+            
+            <div class="hud-panel globe-box">
+                <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+                <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+                <div id="globe-container" style="width:100%; height:100%;"></div>
+                <div class="absolute top-2 left-2 text-xs text-green-400 bg-black/60 px-2 font-mono" dir="ltr">SAT_LINK: ONLINE</div>
+            </div>
+
+            <div class="hud-panel cam-box">
+                <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+                <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+                
+                <div class="static-noise"></div>
+                <div class="absolute top-2 left-2 text-red-600 font-bold animate-pulse text-xs">● RECORDING</div>
+                
+                <div class="face-frame" id="face-frame">
+                    <span style="font-family:'Share Tech Mono'; background:red; color:white; padding:2px; font-size:10px;">DATA_MATCHED</span>
+                </div>
+            </div>
+
+            <div class="hud-panel terminal-container" id="terminal">
+                <div class="text-gray-500 mb-2" dir="ltr">root@kali:~/exploits# ./attack.py</div>
+            </div>
+        </div>
+
+        <div class="brute-force-overlay" id="brute-force">
+            PIN CRACKING: <span id="pass-attempt" class="text-white text-lg font-bold">0000</span>
+        </div>
+
     </div>
 
+    <div id="popup-msg" class="persian-popup"></div>
+
     <script>
-        // --- 1. AUDIO ENGINE ---
+        // --- FULL SCREEN ---
+        function enterFullScreen() {
+            const elem = document.documentElement;
+            if (elem.requestFullscreen) elem.requestFullscreen();
+            else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
+            else if (elem.msRequestFullscreen) elem.msRequestFullscreen();
+        }
+
+        // --- AUDIO SYSTEM ---
         const AudioSys = {
-            ctx: null, masterGain: null, sirenOsc: null,
-            init: function() {
-                const AudioContext = window.AudioContext || window.webkitAudioContext;
-                this.ctx = new AudioContext();
-                this.masterGain = this.ctx.createGain();
-                this.masterGain.gain.value = 0.5;
-                this.masterGain.connect(this.ctx.destination);
-                this.startDeepDrone();
-            },
-            startDeepDrone: function() {
+            ctx: null,
+            init: function() { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+            playTone: function(freq, type, duration) {
+                if(!this.ctx) return;
                 const osc = this.ctx.createOscillator();
                 const gain = this.ctx.createGain();
-                osc.type = 'sawtooth'; osc.frequency.value = 50;
-                const filter = this.ctx.createBiquadFilter();
-                filter.type = 'lowpass'; filter.frequency.value = 100;
-                gain.gain.value = 0.6;
-                osc.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+                osc.type = type; osc.frequency.value = freq;
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); gain.gain.exponentialRampToValueAtTime(0.00001, this.ctx.currentTime + duration);
+                osc.stop(this.ctx.currentTime + duration);
+            },
+            playAlarm: function() {
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(800, t);
+                osc.frequency.linearRampToValueAtTime(400, t + 0.5);
+                gain.gain.value = 0.5;
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(t + 0.5);
+            },
+            startSiren: function() { // آژیر خطر برای صفحه آخر
+                if(!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+                gain.gain.value = 0.8;
+                osc.connect(gain); gain.connect(this.ctx.destination);
                 osc.start();
-            },
-            startSiren: function() {
-                if(this.sirenOsc) return; 
-                const t = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sawtooth'; osc.frequency.value = 600; 
-                const lfo = this.ctx.createOscillator();
-                lfo.type = 'triangle'; lfo.frequency.value = 2; 
-                const lfoGain = this.ctx.createGain();
-                lfoGain.gain.value = 300; 
-                lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
-                gain.gain.setValueAtTime(0, t);
-                gain.gain.linearRampToValueAtTime(0.3, t + 2); 
-                osc.connect(gain); gain.connect(this.masterGain);
-                osc.start(t); lfo.start(t);
-                this.sirenOsc = osc;
-            },
-            playDataChirp: function() {
-                const t = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'square'; osc.frequency.value = 1000 + Math.random() * 1000;
-                gain.gain.setValueAtTime(0.05, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-                osc.connect(gain); gain.connect(this.masterGain);
-                osc.start(t); osc.stop(t + 0.05);
+                
+                // Modulate frequency (Wee-Woo effect)
+                let high = false;
+                setInterval(() => {
+                    const now = this.ctx.currentTime;
+                    osc.frequency.linearRampToValueAtTime(high ? 400 : 900, now + 0.5);
+                    high = !high;
+                }, 600);
             }
         };
 
-        // --- 2. REAL 3D EARTH (THREE.JS) ---
-        let scene, camera, renderer, earthMesh, cloudsMesh, targetMarker;
-        let isZooming = false;
+        // --- MATRIX RAIN ---
+        const canvas = document.getElementById('matrix-canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const chars = '01';
+        const fontSize = 12;
+        const columns = canvas.width/fontSize;
+        const drops = Array(Math.floor(columns)).fill(1);
 
-        function initThreeJS() {
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0F0';
+            ctx.font = fontSize + 'px monospace';
+            for(let i = 0; i < drops.length; i++) {
+                const text = chars[Math.floor(Math.random()*chars.length)];
+                ctx.fillText(text, i*fontSize, drops[i]*fontSize);
+                if(drops[i]*fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 50);
+
+        // --- 3D GLOBE ---
+        function initGlobe() {
             const container = document.getElementById('globe-container');
-            
-            // Scene
-            scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x000000);
-
-            // Camera
-            camera = new THREE.PerspectiveCamera(45, container.offsetWidth / container.offsetHeight, 0.1, 1000);
-            camera.position.z = 2.5;
-
-            // Renderer
-            renderer = new THREE.WebGLRenderer({ antialias: true });
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(45, container.offsetWidth/container.offsetHeight, 0.1, 1000);
+            camera.position.z = 2;
+            const renderer = new THREE.WebGLRenderer({alpha: true, antialias: true});
             renderer.setSize(container.offsetWidth, container.offsetHeight);
-            renderer.setPixelRatio(window.devicePixelRatio);
             container.appendChild(renderer.domElement);
-
-            // Lighting
-            const ambientLight = new THREE.AmbientLight(0x333333);
-            scene.add(ambientLight);
-            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-            directionalLight.position.set(5, 3, 5);
-            scene.add(directionalLight);
-
-            // Earth Geometry
             const geometry = new THREE.SphereGeometry(0.8, 32, 32);
-            
-            // Texture (Using a reliable high-res earth texture)
-            const textureLoader = new THREE.TextureLoader();
-            // Using a darker "Hacker" style texture if possible, or standard earth
-            const earthTexture = textureLoader.load('https://upload.wikimedia.org/wikipedia/commons/2/22/Earth_Western_Hemisphere_transparent_background.png', function(tex){
-                // Fallback or callback if needed
-            }, undefined, function(err) {
-                 // If texture fails (offline), make a wireframe green earth
-                 earthMesh.material = new THREE.MeshBasicMaterial({ color: 0x00ff41, wireframe: true });
-            });
-
-            // Material
-            const material = new THREE.MeshPhongMaterial({
-                map: earthTexture,
-                bumpScale: 0.05,
-                specular: new THREE.Color('grey'),
-                color: 0xaaaaaa // Dim the white texture slightly
-            });
-
-            earthMesh = new THREE.Mesh(geometry, material);
-            scene.add(earthMesh);
-
-            // Atmosphere Glow
-            const atmosGeo = new THREE.SphereGeometry(0.82, 32, 32);
-            const atmosMat = new THREE.MeshBasicMaterial({
-                color: 0x00ff41,
-                transparent: true,
-                opacity: 0.1,
-                side: THREE.BackSide
-            });
-            const atmosphere = new THREE.Mesh(atmosGeo, atmosMat);
-            scene.add(atmosphere);
-
-            // Target Marker (Red Sphere for Iran/Afghanistan)
-            // Coordinates: ~32N, 53E
-            const markerGeo = new THREE.SphereGeometry(0.03, 16, 16);
-            const markerMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
-            targetMarker = new THREE.Mesh(markerGeo, markerMat);
-            
-            // Convert Lat/Lon to Vector3
-            const lat = 32 * (Math.PI / 180);
-            const lon = -53 * (Math.PI / 180); // Negative for East in Three.js coord system usually
-            const radius = 0.8;
-            
-            // Positioning marker on sphere surface
-            targetMarker.position.x = radius * Math.cos(lat) * Math.cos(lon);
-            targetMarker.position.y = radius * Math.sin(lat);
-            targetMarker.position.z = radius * Math.cos(lat) * Math.sin(lon);
-            
-            earthMesh.add(targetMarker); // Attach to earth so it rotates with it
-            targetMarker.visible = false; // Hide until scan
-
-            // Initial Rotation (Random)
-            earthMesh.rotation.y = Math.PI; 
-
+            const material = new THREE.MeshBasicMaterial({ color: 0x00ff41, wireframe: true });
+            const earth = new THREE.Mesh(geometry, material);
+            scene.add(earth);
+            function animate() { requestAnimationFrame(animate); earth.rotation.y += 0.02; earth.rotation.x += 0.005; renderer.render(scene, camera); }
             animate();
-            
-            // Handle Resize
-            window.addEventListener('resize', () => {
-                const width = container.offsetWidth;
-                const height = container.offsetHeight;
-                renderer.setSize(width, height);
-                camera.aspect = width / height;
-                camera.updateProjectionMatrix();
-            });
         }
 
-        function animate() {
-            requestAnimationFrame(animate);
-            
-            if (!isZooming) {
-                // Idle Rotation
-                earthMesh.rotation.y += 0.005;
-            } else {
-                // Target Rotation logic:
-                // We want the marker to face the camera (Positive Z)
-                // Marker is at Lat 32, Lon 53.
-                // We need to rotate Earth so that (32, 53) aligns with Camera.
-                
-                // Simplified visual rotation for effect:
-                // Iran is roughly at ~55 degrees East.
-                // We rotate earthMesh.rotation.y to roughly -1 radian to face it.
-                // We'll lerp towards it.
-                
-                const targetRotY = 4.5; // Calculated visual angle for Iran to face camera
-                const targetRotX = 0.5; // Tilt down slightly
-
-                earthMesh.rotation.y += (targetRotY - earthMesh.rotation.y) * 0.05;
-                earthMesh.rotation.x += (targetRotX - earthMesh.rotation.x) * 0.05;
-                
-                // Zoom Camera
-                if (camera.position.z > 1.2) {
-                    camera.position.z -= 0.01;
-                }
-                
-                // Pulse the marker
-                const scale = 1 + Math.sin(Date.now() * 0.01) * 0.5;
-                targetMarker.scale.set(scale, scale, scale);
-            }
-
-            renderer.render(scene, camera);
-        }
-
-        // --- 3. LOGIC ---
+        // --- UTILS ---
         const terminal = document.getElementById('terminal');
-        const gallery = document.getElementById('gallery-strip');
+        const ipDisplay = document.getElementById('ip-display');
+        const popup = document.getElementById('popup-msg');
+        const bruteBox = document.getElementById('brute-force');
+        const passAttempt = document.getElementById('pass-attempt');
 
-        function addLog(html, type='normal') {
+        function log(msg, type='normal') {
             const div = document.createElement('div');
-            div.style.marginBottom = '2px';
-            div.innerHTML = `<span style="color:#555;">[${new Date().toLocaleTimeString('en-US',{hour12:false})}]</span> ${html}`;
-            if(type === 'danger') {
-                div.style.color = '#ff003c';
-                div.style.textShadow = '0 0 5px red';
-            } else {
-                div.style.color = '#00ff41';
-                AudioSys.playDataChirp();
-            }
+            if(type === 'persian') div.className = 'log-entry log-persian';
+            else div.className = `log-entry ${type === 'danger' ? 'log-danger' : ''}`;
+            div.innerHTML = type !== 'persian' ? `<span style="opacity:0.5">[SYS]</span> ${msg}` : msg;
             terminal.appendChild(div);
             terminal.scrollTop = terminal.scrollHeight;
+            AudioSys.playTone(1200, 'square', 0.03);
         }
 
-        function createGlitchImage() {
-            const c = document.createElement('canvas'); c.width = 60; c.height = 60;
-            const ctx = c.getContext('2d');
-            ctx.fillStyle = `rgb(${Math.random()*255}, ${Math.random()*255}, ${Math.random()*255})`;
-            ctx.fillRect(0,0,60,60);
-            for(let i=0; i<50; i++) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.random()*60, Math.random()*60, 2, 2); }
-            return c.toDataURL();
+        function showPopup(text) {
+            popup.innerText = text;
+            popup.style.transform = "translate(-50%, -50%) scale(1)";
+            AudioSys.playAlarm();
+            setTimeout(() => { popup.style.transform = "translate(-50%, -50%) scale(0)"; }, 2500);
         }
 
-        function spawnImage() {
-            const img = document.createElement('div');
-            img.className = 'thumb';
-            img.style.backgroundImage = `url(${createGlitchImage()})`;
-            img.style.animation = `fly 1s ease-in forwards`;
-            img.animate([
-                { transform: 'translateY(50px) scale(0.5)', opacity: 0 },
-                { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.2 },
-                { transform: 'translateY(-100px) scale(0)', opacity: 0 }
-            ], { duration: 800, easing: 'ease-in' });
-            gallery.appendChild(img);
-            setTimeout(() => img.remove(), 800);
-            AudioSys.playDataChirp();
-        }
+        async function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+        setInterval(() => { document.getElementById('cpu-load').innerText = Math.floor(Math.random()*100) + '%'; }, 200);
 
-        // --- MASTER SEQUENCE ---
-        async function startSequence() {
-            document.getElementById('init-screen').style.display = 'none';
-            document.getElementById('ui-layer').style.display = 'flex'; 
+        // --- ATTACK SEQUENCE ---
+        async function runHack() {
+            enterFullScreen();
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('ui-layer').style.display = 'flex';
             
-            // Init Systems
             AudioSys.init();
-            initThreeJS();
+            initGlobe();
 
-            // Hardware Info
-            try {
-                const batt = await navigator.getBattery();
-                document.getElementById('batt-level').innerText = Math.floor(batt.level*100) + '%';
-            } catch(e) { document.getElementById('batt-level').innerText = '94%'; }
-            document.getElementById('target-id').innerText = `${navigator.platform.toUpperCase()}_${Math.floor(Math.random()*9999)}`;
+            // 1. Scan
+            await delay(500); log("INITIALIZING UPLINK...", "normal");
+            await delay(1000);
+            const fakeIP = `192.168.${Math.floor(Math.random()*255)}.1`;
+            ipDisplay.innerText = fakeIP; ipDisplay.classList.remove('animate-pulse');
+            log(`TARGET FOUND: ${fakeIP}`, "success");
 
-            await new Promise(r => setTimeout(r, 500));
-            addLog("INITIALIZING KERNEL EXPLOIT...", "normal");
-            await new Promise(r => setTimeout(r, 800));
-            addLog("ACCESS GRANTED. ROOT PRIVILEGES: TRUE", "danger");
+            // 2. Brute Force
+            log("BYPASSING SECURITY LAYER...", "danger");
+            bruteBox.style.display = 'block';
+            let i = 0;
+            const crackInt = setInterval(() => {
+                passAttempt.innerText = Math.floor(Math.random()*9999);
+                if(i++ % 5 === 0) AudioSys.playTone(400, 'sawtooth', 0.02);
+            }, 50);
+            await delay(3000); clearInterval(crackInt);
+            passAttempt.innerText = "ACCESS GRANTED"; passAttempt.style.color = "#0f0";
+            log("ROOT ACCESS: TRUE", "success");
 
-            // Apps Hacking
-            const apps = ["واتساپ (WhatsApp)", "تلگرام (Telegram)", "گالری (Gallery)", "مخاطبین (Contacts)"];
-            for(let app of apps) {
-                await new Promise(r => setTimeout(r, 1000));
-                const pDiv = document.createElement('div');
-                pDiv.className = 'persian-hacked';
-                pDiv.innerHTML = `⚠️ نفوذ به ${app} موفقیت‌آمیز بود`;
-                terminal.appendChild(pDiv);
-                terminal.scrollTop = terminal.scrollHeight;
-                for(let i=0; i<5; i++) { spawnImage(); await new Promise(r => setTimeout(r, 50)); }
-            }
-
-            // GPS Scanning Phase
-            await new Promise(r => setTimeout(r, 1000));
-            addLog("TRIANGULATING SATELLITE SIGNAL...", "danger");
-            document.getElementById('loc-status').innerText = "SCANNING SECTOR: MIDDLE EAST";
-            document.getElementById('loc-status').className = "text-red-500 animate-pulse font-bold";
+            // 3. Messages
+            await delay(1000); showPopup("واتساپ هک شد!"); log("واتساپ هک شد ... استخراج چت‌ها", "persian");
+            await delay(2000); showPopup("تلگرام هک شد!"); log("تلگرام هک شد ... استخراج مخاطبین", "persian");
+            await delay(2000); showPopup("گالری هک شد!"); log("گالری هک شد ... ارسال تصاویر به سرور", "persian");
             
-            // Start Siren & 3D Zoom
-            AudioSys.startSiren();
-            isZooming = true; // Triggers Earth Rotation and Zoom
-            setTimeout(() => { targetMarker.visible = true; }, 2000); // Show Red dot after rotation starts
-
-            await new Promise(r => setTimeout(r, 4000));
+            // 4. Camera
+            await delay(1500); log("ACTIVATING FRONT_CAM...", "danger");
+            document.getElementById('face-frame').style.opacity = 1;
+            document.getElementById('face-frame').style.animation = "blink 0.2s infinite";
+            AudioSys.playAlarm();
             
-            // Found Message
-            const locDiv = document.createElement('div');
-            locDiv.className = 'persian-hacked';
-            locDiv.style.borderRight = "4px solid red";
-            locDiv.innerHTML = `📍 مختصات جغرافیایی هدف شناسایی شد`;
-            terminal.appendChild(locDiv);
-            terminal.scrollTop = terminal.scrollHeight;
+            // 5. PURGE MODE V2 (THE NEW COOLER VERSION)
+            await delay(4000);
+            
+            // Build structure
+            document.body.innerHTML = `
+                <div class="purge-screen-v2">
+                    <div id="chaos-container" class="chaos-bg"></div>
+                    <h1 class="persian-main-title">آغاز عملیات نابودی اطلاعات...</h1>
+                    <h2 class="persian-sub-title">نقطه بازگشت صفر شد</h2>
+                </div>
+            `;
 
-            // Final Screen (Updated per request)
-            setTimeout(() => {
-                const body = document.body;
-                body.innerHTML = '';
-                
-                const endDiv = document.createElement('div');
-                endDiv.className = 'end-container';
-                endDiv.innerHTML = `
-                    <h1 style="color:#00ff41; font-family:'Lalezar'; font-size:3rem; margin-bottom: 20px;">هک با موفقیت انجام شد</h1>
-                    <div style="font-size:6rem; margin:20px 0; color:white; animation: pulseSkull 1s infinite;">☠️</div>
-                    <p style="color:#ff003c; font-family:'Lalezar'; font-size:1.8rem; border:3px dashed #ff003c; padding:20px; border-radius:15px; background:rgba(20,0,0,0.8);">
-                        تا تو باشی دیگه روی هر لینکی کلیک نکنی ‼️
-                    </p>
-                    <style>
-                        @keyframes pulseSkull { 0%{transform:scale(1);} 50%{transform:scale(1.1);} 100%{transform:scale(1);} }
-                    </style>
-                `;
-                body.appendChild(endDiv);
-                
-                // Stop sounds or keep siren? Let's keep siren for effect but lower volume
-                AudioSys.masterGain.gain.exponentialRampToValueAtTime(0.1, AudioSys.ctx.currentTime + 2);
+            const chaosContainer = document.getElementById('chaos-container');
+            const jargon = [
+                "KERNEL_PANIC_0xDEAD", "FLUSHING_BIOS_CACHE", "ERASING_NAND_CHIP",
+                "ENCRYPTION_KEY_DELETED", "OVERRIDE_FAIL_CRITICAL", "SYSTEM32_GONE",
+                "CRITICAL_STRUCTURE_CORRUPTION", "MEMORY_DUMP_FAILED",
+                "UNMOUNTABLE_BOOT_VOLUME", "HAL_INITIALIZATION_FAILED",
+                "WIPING_SECTOR_ZERO", "MFT_TABLE_CORRUPTED", "FORCE_DISMOUNT"
+            ];
 
-            }, 8000);
+            let duration = 0;
+            // The chaotic loop
+            const chaosInt = setInterval(() => {
+                duration += 100;
+
+                // Generate random chaotic background text
+                let textContent = "";
+                for(let i=0; i<40; i++) {
+                    const word = jargon[Math.floor(Math.random()*jargon.length)];
+                    // Randomly color some words redder/brighter
+                    const color = Math.random() > 0.8 ? '#ff3333' : (Math.random() > 0.5 ? '#aa0000' : '#550000');
+                    textContent += `<span style="color:${color}; margin:5px; display:inline-block;">${word}</span> `;
+                }
+                chaosContainer.innerHTML = textContent;
+
+                // Intense glitch sound
+                AudioSys.playTone(50 + Math.random()*300, 'sawtooth', 0.08);
+
+                // End after 5 seconds and trigger final lock screen
+                if(duration >= 5000) {
+                    clearInterval(chaosInt);
+                    triggerLockScreen();
+                }
+            }, 100);
         }
 
-        document.getElementById('init-screen').addEventListener('click', startSequence);
+        function triggerLockScreen() {
+            // Fake Lock Screen
+            document.body.innerHTML = '';
+            document.body.style.backgroundColor = 'black';
+            document.body.style.cursor = 'none';
+            
+            const div = document.createElement('div');
+            div.id = 'fake-lock-screen';
+            div.style.display = 'flex';
+            div.style.position = 'fixed';
+            div.style.inset = '0';
+            div.style.flexDirection = 'column';
+            div.style.justifyContent = 'center';
+            div.style.alignItems = 'center';
+            div.style.background = 'black';
+            div.style.zIndex = '99999';
+            
+            div.innerHTML = `
+                <div style="font-size: 5rem; margin-bottom: 20px;">🚫</div>
+                <div class="boot-text" style="font-family:'Share Tech Mono'; color:#d00; font-size:18px; text-align:left; width:85%; line-height:1.5;">
+                    FATAL SYSTEM ERROR<br>
+                    --------------------------------<br>
+                    STOP: 0x0000DEAD (KERNEL_SECURITY_CHECK_FAILURE)<br>
+                    > ALL DATA ERASED.<br>
+                    > BOOTLOADER: MISSING.<br>
+                    > DEVICE PERMANENTLY LOCKED.<br>
+                    <br>
+                    <span class="animate-pulse" style="color:red; font-size:24px;">_</span>
+                </div>
+            `;
+            document.body.appendChild(div);
+            
+            // START SIREN
+            AudioSys.startSiren();
+        }
+
+        document.getElementById('start-screen').addEventListener('click', runHack);
 
     </script>
 </body>
 </html>
-
